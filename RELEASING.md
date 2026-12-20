@@ -73,10 +73,10 @@ Then create a GitHub Release for `vX.Y.Z` on <https://github.com/sumanstats/Raku
 
 ### 5. Publish to the Raku Ecosystem (`zef` via `fez`)
 
-Dry-run the archive build and check what files will be packaged:
+Review the distribution archive and check what files will be packaged:
 
 ```bash
-fez checkbuild
+fez review
 ```
 
 Inspect the file list to verify no `.precomp`, `.git`, or temporary files are included, then upload:
