@@ -1,4 +1,4 @@
-unit module NepaliDateTime:ver<0.01>:auth<zef:sumanstats>;
+unit module NepaliDateTime:ver<0.05>:auth<zef:sumanstats>;
 
 use NepaliDateTime::Data;
 use NepaliDateTime::Dateish;

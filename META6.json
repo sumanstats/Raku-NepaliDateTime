@@ -1,7 +1,7 @@
 {
   "name": "NepaliDateTime",
   "description": "Bikram Sambat (B.S.) date and zone-aware datetime library for Raku",
-  "version": "0.01",
+  "version": "0.05",
   "api": "1",
   "raku": "6.d",
   "auth": "zef:sumanstats",

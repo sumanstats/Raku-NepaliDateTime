@@ -2,7 +2,7 @@ use NepaliDateTime::Data;
 use NepaliDateTime::Dateish;
 use NepaliDateTime::Exceptions;
 
-class NepaliDateTime::Date:ver<0.01>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
+class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
 
     submethod TWEAK {
         validate-bs-ymd($.year, $.month, $.day);

@@ -35,7 +35,7 @@ sub _check-finite(Real:D $v, Str:D $who) {
     }
 }
 
-class NepaliDateTime::DateTime:ver<0.01>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
+class NepaliDateTime::DateTime:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
     has Int:D $.hour        = 0;
     has Int:D $.minute      = 0;
     has Int:D $.second      = 0;

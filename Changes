@@ -1,6 +1,6 @@
 Revision history for NepaliDateTime (Raku)
 
-0.01  2026-12-20
+0.05  2026-12-20
 
     - Initial Raku release of NepaliDateTime (Bikram Sambat 1975-2100)
     - Immutable value types NepaliDateTime::Date and NepaliDateTime::DateTime

@@ -1,4 +1,4 @@
-unit module NepaliDateTime::Exceptions:ver<0.01>:auth<zef:sumanstats>;
+unit module NepaliDateTime::Exceptions:ver<0.05>:auth<zef:sumanstats>;
 
 class X::NepaliDateTime is Exception is export {
     has Str:D $.message is required;
