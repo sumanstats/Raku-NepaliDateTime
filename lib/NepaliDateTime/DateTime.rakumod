@@ -42,10 +42,10 @@ class NepaliDateTime::DateTime:ver<0.05>:auth<zef:sumanstats> does NepaliDateTim
     has Int:D $.microsecond = 0;
     has Str:D $.time-zone   = 'NST';
 
-    submethod TWEAK {
-        validate-bs-ymd($.year, $.month, $.day);
-        _validate-time($.hour, $.minute, $.second, $.microsecond);
-        _validate-tz($.time-zone);
+    submethod TWEAK(:$year, :$month, :$day) {
+        validate-bs-ymd($year, $month, $day);
+        _validate-time($!hour, $!minute, $!second, $!microsecond);
+        _validate-tz($!time-zone);
     }
 
     multi method new(

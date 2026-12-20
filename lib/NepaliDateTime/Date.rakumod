@@ -4,8 +4,8 @@ need NepaliDateTime::Exceptions;
 
 class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
 
-    submethod TWEAK {
-        validate-bs-ymd($.year, $.month, $.day);
+    submethod TWEAK(:$year, :$month, :$day) {
+        validate-bs-ymd($year, $month, $day);
     }
 
     multi method new(Int:D $year, Int:D $month, Int:D $day --> NepaliDateTime::Date:D) {
