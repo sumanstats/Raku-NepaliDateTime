@@ -10,9 +10,7 @@ our constant Date     = NepaliDateTime::Date;
 our constant DateTime = NepaliDateTime::DateTime;
 our constant Dateish  = NepaliDateTime::Dateish;
 
-sub to-devanagari(Str() $s --> Str:D) is export {
-    $s.trans('0123456789' => '०१२३४५६७८९')
-}
+our &to-devanagari is export := &NepaliDateTime::Data::to-devanagari;
 
 # Re-export Date operators
 multi sub infix:<+>(NepaliDateTime::Date:D $d, Int:D $days --> NepaliDateTime::Date:D) is export { $d.add-days($days) }
