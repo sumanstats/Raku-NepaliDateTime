@@ -1,27 +1,14 @@
 unit module NepaliDateTime:ver<0.05>:auth<zef:sumanstats>;
 
 need NepaliDateTime::Data;
-use NepaliDateTime::Dateish;
+need NepaliDateTime::Dateish;
 need NepaliDateTime::Date;
 need NepaliDateTime::DateTime;
-use NepaliDateTime::Exceptions;
+need NepaliDateTime::Exceptions;
 
 our constant Date     = NepaliDateTime::Date;
 our constant DateTime = NepaliDateTime::DateTime;
 our constant Dateish  = NepaliDateTime::Dateish;
-
-# Re-export exceptions
-sub EXPORT {
-    Map.new:
-        'X::NepaliDateTime'                  => X::NepaliDateTime,
-        'X::NepaliDateTime::OutOfRange'      => X::NepaliDateTime::OutOfRange,
-        'X::NepaliDateTime::InvalidDate'     => X::NepaliDateTime::InvalidDate,
-        'X::NepaliDateTime::InvalidTime'     => X::NepaliDateTime::InvalidTime,
-        'X::NepaliDateTime::InvalidTimeZone' => X::NepaliDateTime::InvalidTimeZone,
-        'X::NepaliDateTime::InvalidArgument' => X::NepaliDateTime::InvalidArgument,
-        'X::NepaliDateTime::ParseError'      => X::NepaliDateTime::ParseError,
-        'X::NepaliDateTime::TypeMismatch'    => X::NepaliDateTime::TypeMismatch,
-}
 
 sub to-devanagari(Str() $s --> Str:D) is export {
     $s.trans('0123456789' => '०१२३४५६७८९')

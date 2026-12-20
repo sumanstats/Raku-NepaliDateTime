@@ -1,7 +1,7 @@
 use NepaliDateTime::Data;
 use NepaliDateTime::Dateish;
 need NepaliDateTime::Date;
-use NepaliDateTime::Exceptions;
+need NepaliDateTime::Exceptions;
 
 sub _validate-time(Int:D $h, Int:D $m, Int:D $s, Int:D $us) {
     unless 0 <= $h <= 23 {

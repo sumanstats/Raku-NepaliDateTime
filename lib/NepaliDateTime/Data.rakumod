@@ -1,6 +1,6 @@
 unit module NepaliDateTime::Data:ver<0.05>:auth<zef:sumanstats>;
 
-use NepaliDateTime::Exceptions;
+need NepaliDateTime::Exceptions;
 
 constant MINYEAR          is export = 1975;
 constant MAXYEAR          is export = 2100;

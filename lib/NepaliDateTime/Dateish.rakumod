@@ -1,5 +1,5 @@
 use NepaliDateTime::Data;
-use NepaliDateTime::Exceptions;
+need NepaliDateTime::Exceptions;
 
 sub do-strftime($obj, Str:D $fmt --> Str:D) is export {
     my Int $hour   = $obj.^can('hour')        ?? $obj.hour        !! 0;
