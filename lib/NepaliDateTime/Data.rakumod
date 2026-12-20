@@ -173,7 +173,7 @@ our @WDAY-ABBR  is export = <Sun Mon Tue Wed Thu Fri Sat>;
 our @WDAY-FULL  is export = <Sunday Monday Tuesday Wednesday Thursday Friday Saturday>;
 our @WDAY-NP    is export = ("आइतबार", "सोमबार", "मंगलबार", "बुधवार", "बिहिबार", "शुक्रबार", "शनिबार");
 
-our sub to-devanagari(Str() $s --> Str:D) is export {
+our sub to-devanagari(Str() $s --> Str:D) {
     $s.trans('0123456789' => '०१२३४५६७८९')
 }
 

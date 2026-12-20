@@ -10,7 +10,9 @@ our constant Date     = NepaliDateTime::Date;
 our constant DateTime = NepaliDateTime::DateTime;
 our constant Dateish  = NepaliDateTime::Dateish;
 
-our &to-devanagari is export := &NepaliDateTime::Data::to-devanagari;
+sub to-devanagari(Str() $s --> Str:D) is export {
+    NepaliDateTime::Data::to-devanagari($s)
+}
 
 # Re-export Date operators
 multi sub infix:<+>(NepaliDateTime::Date:D $d, Int:D $days --> NepaliDateTime::Date:D) is export { $d.add-days($days) }

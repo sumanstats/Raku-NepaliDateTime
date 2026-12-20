@@ -3,6 +3,8 @@ use NepaliDateTime::Dateish;
 need NepaliDateTime::Date;
 need NepaliDateTime::Exceptions;
 
+my &to-devanagari := &NepaliDateTime::Data::to-devanagari;
+
 sub _validate-time(Int:D $h, Int:D $m, Int:D $s, Int:D $us) {
     unless 0 <= $h <= 23 {
         X::NepaliDateTime::InvalidTime.new(message => "hour must be 0..23, got $h").throw;

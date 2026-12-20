@@ -1,6 +1,8 @@
 use NepaliDateTime::Data;
 need NepaliDateTime::Exceptions;
 
+my &to-devanagari := &NepaliDateTime::Data::to-devanagari;
+
 sub do-strftime($obj, Str:D $fmt --> Str:D) is export {
     my Int $hour   = $obj.^can('hour')        ?? $obj.hour        !! 0;
     my Int $minute = $obj.^can('minute')      ?? $obj.minute      !! 0;

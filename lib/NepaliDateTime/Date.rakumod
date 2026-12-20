@@ -2,6 +2,8 @@ use NepaliDateTime::Data;
 use NepaliDateTime::Dateish;
 need NepaliDateTime::Exceptions;
 
+my &to-devanagari := &NepaliDateTime::Data::to-devanagari;
+
 class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::Dateish {
 
     submethod TWEAK(:$year, :$month, :$day) {
