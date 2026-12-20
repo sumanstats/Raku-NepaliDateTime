@@ -1,0 +1,106 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 6;
+
+subtest 'Construction, accessors, and validation' => {
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 45, 123456);
+    is $dt.year,        2081,     'year';
+    is $dt.month,       3,        'month';
+    is $dt.day,         15,       'day';
+    is $dt.hour,        14,       'hour';
+    is $dt.minute,      30,       'minute';
+    is $dt.second,      45,       'second';
+    is $dt.microsecond, 123456,   'microsecond';
+    is $dt.time-zone,   'NST',    'default time-zone is NST';
+    is $dt.utcoffset,   20700,    'NST offset 20700s';
+    is $dt.utcoffset-string, '+05:45', 'NST offset string';
+    nok $dt.is-utc,               'NST is not UTC';
+    is $dt.isoformat,   '2081-03-15T14:30:45.123456+05:45', 'isoformat with us';
+    is $dt.time-string, '14:30:45.123456', 'time-string with us';
+    is $dt.date.isoformat, '2081-03-15', 'date() extracts Date';
+
+    my $mid = NepaliDateTime::DateTime.new(2081, 3, 15);
+    is $mid.isoformat, '2081-03-15T00:00:00+05:45', 'default midnight';
+    is $mid.time-string, '00:00:00', 'time-string omits 0 microseconds';
+
+    throws-like { NepaliDateTime::DateTime.new(2081, 3, 15, 24, 0, 0) }, X::NepaliDateTime::InvalidTime, 'hour 24 throws';
+    throws-like { NepaliDateTime::DateTime.new(2081, 3, 15, 0, 60, 0) }, X::NepaliDateTime::InvalidTime, 'minute 60 throws';
+    throws-like { NepaliDateTime::DateTime.new(2081, 3, 15, 0, 0, 60) }, X::NepaliDateTime::InvalidTime, 'second 60 throws';
+    throws-like { NepaliDateTime::DateTime.new(2081, 3, 15, 0, 0, 0, 1_000_000) }, X::NepaliDateTime::InvalidTime, 'us 1e6 throws';
+    throws-like { NepaliDateTime::DateTime.new(2081, 3, 15, :time-zone('EST')) }, X::NepaliDateTime::InvalidTimeZone, 'invalid zone throws';
+};
+
+subtest 'Exact Rat arithmetic (no IEEE 754 drift)' => {
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 0);
+    is $dt.add-seconds(0.29).microsecond,   290000, '+0.29s exact 290000us';
+    is $dt.add-seconds(0.57).microsecond,   570000, '+0.57s exact 570000us';
+    is $dt.add-seconds(-0.29).microsecond,  710000, '-0.29s exact 710000us';
+    is $dt.add-seconds(-0.29).second,       59,     '-0.29s borrows 1 second';
+    is $dt.add-seconds(3600).isoformat,     '2081-03-15T15:30:00+05:45', 'add-seconds +3600';
+    is $dt.add-minutes(90).isoformat,       '2081-03-15T16:00:00+05:45', 'add-minutes +90';
+    is $dt.add-hours(10).isoformat,         '2081-03-16T00:30:00+05:45', 'add-hours crosses midnight';
+    is ($dt + 1).isoformat,                 '2081-03-16T14:30:00+05:45', '$dt + 1 day';
+    is ($dt - 1).isoformat,                 '2081-03-14T14:30:00+05:45', '$dt - 1 day';
+
+    my $dt2 = $dt.add-seconds(0.29);
+    my $diff = $dt2 - $dt;
+    isa-ok $diff, Rat, 'DateTime subtraction returns exact Rat';
+    is $diff, 0.29, 'exact Rat difference 0.29';
+    is ($dt - $dt2), -0.29, 'exact negative Rat difference';
+
+    # Sub-microsecond carry
+    my $near = NepaliDateTime::DateTime.new(2081, 3, 15, 23, 59, 59, 999999);
+    is $near.add-seconds(0.000001).isoformat, '2081-03-16T00:00:00+05:45', 'microsecond carry across midnight';
+};
+
+subtest 'Immutability and replace()' => {
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 0);
+    my $utc = $dt.in-timezone('UTC');
+    is $dt.isoformat,  '2081-03-15T14:30:00+05:45', 'original NST untouched after in-timezone';
+    is $utc.isoformat, '2081-03-15T08:45:00+00:00', 'in-timezone returns new UTC instance';
+
+    my $relabelled = $dt.replace(:time-zone('UTC'));
+    is $relabelled.isoformat, '2081-03-15T14:30:00+00:00', 'replace(:time-zone) re-labels wall clock';
+    is ($relabelled - $dt), 20700, 'relabelled UTC instant is 20700s later';
+};
+
+subtest 'combine() and from-ad-datetime()' => {
+    my $d  = NepaliDateTime::Date.new(2081, 3, 15);
+    my $dt = NepaliDateTime::DateTime.combine($d, 9, 15, 30);
+    is $dt.isoformat, '2081-03-15T09:15:30+05:45', 'combine Date + time';
+
+    my $ad = NepaliDateTime::DateTime.from-ad-datetime(2024, 6, 29, 14, 30, 0);
+    is $ad.isoformat, '2081-03-15T14:30:00+05:45', 'from-ad-datetime';
+    is-deeply $ad.to-ad-datetime, (2024, 6, 29, 14, 30, 0, 0), 'to-ad-datetime round-trip';
+    throws-like { NepaliDateTime::DateTime.from-ad-datetime(2023, 2, 29, 10, 0, 0) },
+                X::NepaliDateTime::InvalidDate, 'invalid Gregorian date in from-ad-datetime throws';
+};
+
+subtest 'Mixed Date / DateTime comparison and subtraction rejected symmetrically' => {
+    my $d  = NepaliDateTime::Date.new(2081, 3, 15);
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 0, 0, 0);
+
+    for (
+        { $d == $dt },  { $dt == $d },
+        { $d != $dt },  { $dt != $d },
+        { $d <  $dt },  { $dt <  $d },
+        { $d <= $dt },  { $dt <= $d },
+        { $d >  $dt },  { $dt >  $d },
+        { $d >= $dt },  { $dt >= $d },
+        { $d <=> $dt }, { $dt <=> $d },
+        { $d cmp $dt }, { $dt cmp $d },
+        { $d -  $dt },  { $dt -  $d },
+    ) -> &op {
+        throws-like &op, X::NepaliDateTime::TypeMismatch, 'mixed Date/DateTime throws TypeMismatch';
+    }
+};
+
+subtest 'now() and utcnow()' => {
+    my $n = NepaliDateTime::DateTime.now;
+    my $u = NepaliDateTime::DateTime.utcnow;
+    is $n.tzname, 'NST', 'now() is NST';
+    is $u.tzname, 'UTC', 'utcnow() is UTC';
+    ok abs($n - $u) < 5, 'now() and utcnow() represent the same instant within 5s';
+};

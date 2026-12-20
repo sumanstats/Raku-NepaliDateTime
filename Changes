@@ -1,0 +1,18 @@
+Revision history for NepaliDateTime (Raku)
+
+0.01  2026-12-20
+
+    - Initial Raku release of NepaliDateTime (Bikram Sambat 1975-2100)
+    - Immutable value types NepaliDateTime::Date and NepaliDateTime::DateTime
+      composing a shared NepaliDateTime::Dateish role (mirroring Raku core)
+    - Exact Rat arithmetic for sub-second timestamps and intervals
+    - Pure-Raku Julian Day Number epoch conversion (no pre-1970 or post-2038
+      platform limits)
+    - Zone-aware NST (UTC+05:45) and UTC (+00:00) support with .in-timezone,
+      .utc, .nst, and instant-based cross-zone comparisons and subtraction
+    - Native Raku interoperability: Date, DateTime (from any timezone),
+      Instant, Ranges (..), Sequences (...), Sets/Bags (WHICH), and typed
+      X::NepaliDateTime exceptions
+    - Full English and Devanagari strftime/strptime formatting and calendar
+      rendering
+    - Separate Linux, macOS, and Windows GitHub Actions CI workflows

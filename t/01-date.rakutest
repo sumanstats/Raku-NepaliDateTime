@@ -1,0 +1,156 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 8;
+
+subtest 'Construction and validation' => {
+    my $d1 = NepaliDateTime::Date.new(2081, 3, 15);
+    is $d1.year,  2081, 'positional year';
+    is $d1.month, 3,    'positional month';
+    is $d1.day,   15,   'positional day';
+    is $d1.isoformat, '2081-03-15', 'isoformat';
+    is ~$d1,          '2081-03-15', 'Str coercion';
+
+    my $d2 = NepaliDateTime::Date.new(year => 2081, month => 3, day => 15);
+    ok $d1 == $d2, 'named constructor equals positional';
+
+    my $d3 = NepaliDateTime::Date.new('2081-03-15');
+    ok $d1 == $d3, 'ISO string constructor';
+
+    my $d4 = NepaliDateTime::Date.new(Date.new(2024, 6, 29));
+    ok $d1 == $d4, 'native Raku Date constructor';
+
+    is NepaliDateTime::Date.min.isoformat, '1975-01-01', 'min BS date';
+    is NepaliDateTime::Date.max.isoformat, '2100-12-30', 'max BS date';
+
+    throws-like { NepaliDateTime::Date.new(1974, 1, 1) }, X::NepaliDateTime::OutOfRange, 'year < 1975 throws OutOfRange';
+    throws-like { NepaliDateTime::Date.new(2101, 1, 1) }, X::NepaliDateTime::OutOfRange, 'year > 2100 throws OutOfRange';
+    throws-like { NepaliDateTime::Date.new(2081, 13, 1) }, X::NepaliDateTime::InvalidDate, 'month 13 throws InvalidDate';
+    throws-like { NepaliDateTime::Date.new(2081, 3, 32) }, X::NepaliDateTime::InvalidDate, 'Asar 2081 has 31 days';
+    throws-like { NepaliDateTime::Date.from-iso("2081-03-15\n") }, X::NepaliDateTime::ParseError, 'trailing newline rejected';
+
+    ok  NepaliDateTime::Date.is-valid(2081, 3, 31), 'is-valid true';
+    nok NepaliDateTime::Date.is-valid(2081, 3, 32), 'is-valid false';
+    is  NepaliDateTime::Date.days-in-month-for(2081, 3), 31, 'days-in-month-for';
+};
+
+subtest 'BS <-> AD conversion and strict Gregorian validation' => {
+    my $anchor = NepaliDateTime::Date.new(1975, 1, 1);
+    is-deeply $anchor.to-ad, (1918, 4, 13), 'BS 1975-01-01 == AD 1918-04-13';
+    is $anchor.to-ad-string, '1918-04-13', 'to-ad-string';
+    is $anchor.Date, Date.new(1918, 4, 13), 'native Raku Date conversion';
+
+    my $max = NepaliDateTime::Date.max;
+    is-deeply $max.to-ad, (2044, 4, 12), 'BS 2100-12-30 == AD 2044-04-12';
+
+    my $d = NepaliDateTime::Date.from-ad(2024, 7, 15);
+    is $d.isoformat, '2081-03-31', 'AD 2024-07-15 -> BS 2081-03-31';
+
+    throws-like { NepaliDateTime::Date.from-ad(2023, 2, 29) }, X::NepaliDateTime::InvalidDate, '2023-02-29 rejected';
+    throws-like { NepaliDateTime::Date.from-ad(2024, 2, 30) }, X::NepaliDateTime::InvalidDate, '2024-02-30 rejected';
+    throws-like { NepaliDateTime::Date.from-ad(1918, 4, 12) }, X::NepaliDateTime::OutOfRange, 'before anchor rejected';
+    throws-like { NepaliDateTime::Date.from-ad(2044, 4, 13) }, X::NepaliDateTime::OutOfRange, 'after max rejected';
+};
+
+subtest 'Attributes, weekdays, and Devanagari formatting' => {
+    my $d = NepaliDateTime::Date.new(2081, 3, 15); # Saturday
+    is $d.weekday,         6,          'Saturday == 6 (Sun=0)';
+    is $d.weekday-iso,     6,          'ISO Saturday == 6';
+    is $d.day-name,        'Saturday', 'day-name';
+    is $d.day-name-abbr,   'Sat',      'day-name-abbr';
+    is $d.day-name-np,     'शनिबार',   'day-name-np';
+    is $d.month-name,      'Asar',     'month-name';
+    is $d.month-name-abbr, 'Asa',      'month-name-abbr';
+    is $d.month-name-np,   'असार',     'month-name-np';
+    ok $d.is-weekend,                  'Saturday is Nepal weekend';
+    nok $d.add-days(1).is-weekend,     'Sunday is not Nepal weekend';
+    is $d.add-days(1).weekday,     0,  'Sunday == 0';
+    is $d.add-days(1).weekday-iso, 7,  'ISO Sunday == 7';
+    is $d.day-of-year,     78,         '2081-03-15 is day 78 of year (31+32+15)';
+    is $d.quarter,         1,          'Asar is Q1';
+    is $d.format-devanagari, '२०८१ असार १५, शनिबार', 'format-devanagari';
+    is $d.format-nepali-date(format => 'full'),  '15 Asar 2081, Saturday', 'format full';
+    is $d.format-nepali-date(format => 'short'), '15 Asa 2081',            'format short';
+    is $d.format-nepali-date(format => 'iso'),   '2081-03-15',             'format iso';
+};
+
+subtest 'Nepal fiscal year helpers' => {
+    my $before = NepaliDateTime::Date.new(2081, 3, 31); # last day of Asar 2081
+    is-deeply $before.fiscal-year, (2080, 2081), 'Asar 2081 is FY 2080/2081';
+    is $before.fiscal-quarter, 4, 'Asar is fiscal Q4';
+    is $before.fiscal-year-start.isoformat, '2080-04-01', 'FY 2080/2081 starts 1 Shrawan 2080';
+    is $before.fiscal-year-end.isoformat,   '2081-03-31', 'FY 2080/2081 ends 31 Asar 2081';
+
+    my $start = NepaliDateTime::Date.new(2081, 4, 1); # 1 Shrawan 2081
+    is-deeply $start.fiscal-year, (2081, 2082), 'Shrawan 2081 starts FY 2081/2082';
+    is $start.fiscal-quarter, 1, 'Shrawan is fiscal Q1';
+    is $start.fiscal-year-start.isoformat, '2081-04-01', 'FY 2081/2082 start';
+    is $start.fiscal-year-end.isoformat,   '2082-03-32', 'FY 2081/2082 ends 32 Asar 2082';
+};
+
+subtest 'Arithmetic, operators, and clamping' => {
+    my $d = NepaliDateTime::Date.new(2081, 3, 15);
+    is ($d + 1).isoformat,  '2081-03-16', '$d + 1';
+    is (1 + $d).isoformat,  '2081-03-16', '1 + $d';
+    is ($d - 15).isoformat, '2081-02-32', '$d - 15 crosses into Jestha (32 days)';
+    is ($d + 10) - $d,      10,           'date subtraction returns Int days';
+    ok $d < ($d + 1), '<';
+    ok ($d + 1) > $d, '>';
+    ok $d <= $d && $d >= $d, '<= and >=';
+    is ($d cmp ($d + 1)), Less, 'cmp Less';
+    is ($d <=> $d),       Same, '<=> Same';
+
+    # Month clamping: 2081-02-32 + 1 month -> 2081-03-31 (Asar 2081 has 31 days)
+    my $j32 = NepaliDateTime::Date.new(2081, 2, 32);
+    is $j32.add-months(1).isoformat, '2081-03-31', 'add-months clamps to month length';
+    is $j32.add-years(1).isoformat,  '2082-02-31', 'add-years clamps to target month length';
+
+    is $d.replace(day => 1).isoformat, '2081-03-01', 'replace day';
+    is $d.month-start.isoformat, '2081-03-01', 'month-start';
+    is $d.month-end.isoformat,   '2081-03-31', 'month-end';
+    is $d.year-start.isoformat,  '2081-01-01', 'year-start';
+    is $d.year-end.isoformat,    '2081-12-31', 'year-end';
+};
+
+subtest 'Weekday searches and age/distance helpers' => {
+    my $d = NepaliDateTime::Date.new(2081, 3, 15); # Saturday
+    is $d.nth-weekday-of-month(1, 6).isoformat, '2081-03-01', '1st Saturday of Asar 2081';
+    is $d.nth-weekday-of-month(5, 6).isoformat, '2081-03-29', '5th Saturday of Asar 2081';
+    is $d.nth-weekday-of-month(6, 6),           Nil,          '6th Saturday returns Nil';
+    is $d.last-weekday-of-month(6).isoformat,   '2081-03-29', 'last Saturday of Asar 2081';
+    is $d.next-weekday(6).isoformat,            '2081-03-15', 'next-weekday on same day returns self';
+    is $d.next-weekday(0).isoformat,            '2081-03-16', 'next Sunday';
+    is $d.prev-weekday(0).isoformat,            '2081-03-09', 'prev Sunday';
+
+    my $jan1 = NepaliDateTime::Date.new(2081, 1, 1);
+    is $jan1.days-until($d), 77, 'days-until';
+    is $d.days-since($jan1), 77, 'days-since';
+
+    my $birth = NepaliDateTime::Date.new(2050, 3, 16);
+    is $d.age-from($birth), 30, 'age before birthday';
+    is $d.add-days(1).age-from($birth), 31, 'age on birthday';
+};
+
+subtest 'Ordinals and date-range' => {
+    is NepaliDateTime::Date.from-ordinal(1).isoformat, '1975-01-01', 'ordinal 1';
+    is NepaliDateTime::Date.from-ordinal(NepaliDateTime::Date.max.to-ordinal).isoformat,
+       '2100-12-30', 'max ordinal round-trip';
+
+    my @rng = NepaliDateTime::Date.date-range(
+        NepaliDateTime::Date.new(2081, 3, 30),
+        NepaliDateTime::Date.new(2081, 4, 2),
+    );
+    is-deeply @rng.map(*.isoformat).List,
+              ('2081-03-30', '2081-03-31', '2081-04-01', '2081-04-02'),
+              'date-range across month boundary';
+};
+
+subtest 'Calendar rendering' => {
+    my $d = NepaliDateTime::Date.new(2081, 3, 15);
+    my $en = $d.calendar-string;
+    like $en, /'Asar 2081'/, 'English calendar header';
+    like $en, /'Sun Mon Tue Wed Thu Fri Sat'/, 'English weekday row';
+    my $np = $d.calendar-string(:devanagari);
+    like $np, /'असार २०८१'/, 'Devanagari calendar header';
+};

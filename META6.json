@@ -1,0 +1,40 @@
+{
+  "name": "NepaliDateTime",
+  "description": "Bikram Sambat (B.S.) date and zone-aware datetime library for Raku",
+  "version": "0.01",
+  "api": "1",
+  "raku": "6.d",
+  "auth": "zef:sumanstats",
+  "authors": [
+    "Dr Suman Khanal <suman81765@gmail.com>"
+  ],
+  "license": "MIT",
+  "tags": [
+    "Date",
+    "DateTime",
+    "Nepal",
+    "Nepali",
+    "Bikram Sambat",
+    "Calendar",
+    "Devanagari",
+    "Timezone"
+  ],
+  "depends": [],
+  "build-depends": [],
+  "test-depends": [
+    "Test"
+  ],
+  "provides": {
+    "NepaliDateTime": "lib/NepaliDateTime.rakumod",
+    "NepaliDateTime::Data": "lib/NepaliDateTime/Data.rakumod",
+    "NepaliDateTime::Date": "lib/NepaliDateTime/Date.rakumod",
+    "NepaliDateTime::DateTime": "lib/NepaliDateTime/DateTime.rakumod",
+    "NepaliDateTime::Dateish": "lib/NepaliDateTime/Dateish.rakumod",
+    "NepaliDateTime::Exceptions": "lib/NepaliDateTime/Exceptions.rakumod"
+  },
+  "source-url": "https://github.com/sumanstats/Raku-NepaliDateTime.git",
+  "support": {
+    "bugtracker": "https://github.com/sumanstats/Raku-NepaliDateTime/issues",
+    "source": "https://github.com/sumanstats/Raku-NepaliDateTime"
+  }
+}

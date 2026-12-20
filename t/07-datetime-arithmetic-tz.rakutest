@@ -1,0 +1,195 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 6;
+
+subtest 'Exact Rat microsecond carry/borrow and multi-unit arithmetic', {
+    plan 16;
+
+    # Classic IEEE 754 drift traps: 0.1 + 0.2 == 0.3, 0.29, 0.57, 1e-6 * 1000
+    my $base = NepaliDateTime::DateTime.new(2081, 3, 15, 0, 0, 0, 0);
+    my $sum  = $base.add-seconds(0.1).add-seconds(0.2);
+    is $sum.microsecond, 300_000, '0.1 + 0.2 produces exact 300000us (no float drift)';
+    is $sum - $base, 0.3, 'exact Rat difference 0.3';
+
+    # Repeated 1-microsecond additions crossing a second boundary
+    my $t = NepaliDateTime::DateTime.new(2081, 3, 15, 23, 59, 59, 999_995);
+    for ^10 { $t = $t.add-seconds(1 / 1_000_000) }
+    is $t.isoformat, '2081-03-16T00:00:00.000005+05:45', '10 x 1us carries cleanly across midnight';
+
+    # Borrow across midnight, 32-day Jestha, and BS New Year
+    my $ny = NepaliDateTime::DateTime.new(2081, 1, 1, 0, 0, 0, 0);
+    is $ny.add-seconds(-1 / 1_000_000).isoformat, '2080-12-30T23:59:59.999999+05:45',
+        '-1us from BS 2081-01-01 00:00:00 borrows across BS New Year';
+    is $ny.add-seconds(-1 / 1_000_000).add-seconds(1 / 1_000_000), $ny,
+        'exact inverse across BS New Year';
+
+    # Multi-unit arithmetic chaining: days, hours, minutes, seconds
+    my $d0 = NepaliDateTime::DateTime.new(2081, 2, 32, 22, 30, 45, 123_456);
+    my $d1 = $d0.add-hours(3).add-minutes(45).add-seconds(30.876544);
+    is $d1.isoformat, '2081-03-01T02:16:16+05:45', 'chained hours+minutes+fractional seconds across 32-day Jestha';
+    is $d1 - $d0, 3 * 3600 + 45 * 60 + 30.876544, 'exact Rat diff matches chained delta';
+
+    # Negative multi-unit arithmetic
+    my $d2 = $d1.add-hours(-3).add-minutes(-45).add-seconds(-30.876544);
+    ok $d2 === $d0, 'exact inverse via negative multi-unit chain restores identical value object';
+
+    # add-days / + / - / add-months / add-years preserve time-of-day, microsecond, and time-zone
+    my $utc-dt = NepaliDateTime::DateTime.new(2081, 2, 32, 14, 20, 10, 500_000, time-zone => 'UTC');
+    is $utc-dt.add-days(5).isoformat, '2081-03-05T14:20:10.500000+00:00', 'add-days preserves UTC & us';
+    is ($utc-dt + 5).isoformat, '2081-03-05T14:20:10.500000+00:00', '+ Int days preserves UTC & us';
+    is (5 + $utc-dt).isoformat, '2081-03-05T14:20:10.500000+00:00', 'Int + DateTime commutative';
+    is ($utc-dt - 32).isoformat, '2081-01-31T14:20:10.500000+00:00', '- 32 days crosses into Baishakh';
+    is $utc-dt.add-months(1).isoformat, '2081-03-31T14:20:10.500000+00:00', 'add-months clamps 32 -> 31 and preserves UTC & us';
+    is $utc-dt.add-years(1).isoformat, '2082-02-31T14:20:10.500000+00:00', 'add-years clamps 2082 Jestha (31 days) and preserves UTC & us';
+
+    # Antisymmetry and triangle inequality for DateTime subtraction
+    my $a = NepaliDateTime::DateTime.new(2081, 3, 15, 10, 0, 0, 250_000);
+    my $b = NepaliDateTime::DateTime.new(2081, 3, 15, 10, 0, 0, 750_000, time-zone => 'UTC');
+    is ($a - $b), -($b - $a), 'subtraction is antisymmetric across NST and UTC';
+    my $c = NepaliDateTime::DateTime.new(2081, 4, 1, 0, 0, 0, 0);
+    is ($a - $b) + ($b - $c), $a - $c, 'exact Rat triangle identity across mixed zones';
+};
+
+subtest 'Exhaustive NST <-> UTC midnight and date-boundary matrix (+05:45 / 20700s)', {
+    my @cases = (
+        # (NST iso, expected UTC iso, label)
+        ('2081-03-15T00:00:00+05:45',        '2081-03-14T18:15:00+00:00',        'NST midnight -> prev day 18:15 UTC'),
+        ('2081-03-15T05:44:59.999999+05:45', '2081-03-14T23:59:59.999999+00:00', '1us before UTC midnight stays prev day'),
+        ('2081-03-15T05:45:00+05:45',        '2081-03-15T00:00:00+00:00',        '05:45 NST == 00:00 UTC same day'),
+        ('2081-03-15T23:59:59.999999+05:45', '2081-03-15T18:14:59.999999+00:00', '1us before NST midnight == 18:14:59.999999 UTC'),
+        ('2081-03-16T00:00:00+05:45',        '2081-03-15T18:15:00+00:00',        'NST midnight crosses from 18:15 UTC'),
+        ('2081-03-01T02:00:00+05:45',        '2081-02-32T20:15:00+00:00',        'Asar 1 02:00 NST -> 32-day Jestha 32 UTC'),
+        ('2081-01-01T00:00:00+05:45',        '2080-12-30T18:15:00+00:00',        'BS New Year midnight NST -> prior BS year UTC'),
+        ('2081-01-01T05:44:59.999999+05:45', '2080-12-30T23:59:59.999999+00:00', 'BS New Year 05:44:59.999999 NST -> prior BS year UTC'),
+        ('2081-01-01T05:45:00+05:45',        '2081-01-01T00:00:00+00:00',        'BS New Year 05:45 NST -> BS New Year 00:00 UTC'),
+        ('2080-11-18T00:00:00+05:45',        '2080-11-17T18:15:00+00:00',        'AD 2024-03-01 00:00 NST -> AD leap day 2024-02-29 18:15 UTC'),
+    );
+
+    plan +@cases * 7;
+
+    for @cases -> ($nst-iso, $utc-iso, $label) {
+        my $nst = NepaliDateTime::DateTime.new($nst-iso);
+        my $utc = NepaliDateTime::DateTime.new($utc-iso);
+
+        is $nst.utc.isoformat, $utc-iso, "$label: .utc";
+        is $utc.nst.isoformat, $nst-iso, "$label: .nst";
+        ok $nst == $utc, "$label: NST == UTC";
+        ok !($nst != $utc), "$label: !(NST != UTC)";
+        is ($nst <=> $utc), Same, "$label: NST <=> UTC is Same";
+        is ($nst - $utc), 0, "$label: NST - UTC == 0";
+        is $nst.to-timestamp, $utc.to-timestamp, "$label: identical POSIX timestamp";
+    }
+};
+
+subtest 'Cross-zone ordering and arithmetic invariants', {
+    plan 10;
+
+    my $nst-early = NepaliDateTime::DateTime.new(2081, 3, 15, 10, 0, 0);                 # 04:15 UTC
+    my $utc-later = NepaliDateTime::DateTime.new(2081, 3, 15,  5, 0, 0, time-zone => 'UTC'); # 10:45 NST
+
+    # Wall clock says 10:00 > 05:00, but instant says 04:15 UTC < 05:00 UTC!
+    ok $nst-early < $utc-later, '10:00 NST (04:15 UTC) < 05:00 UTC (10:45 NST)';
+    ok $utc-later > $nst-early, '05:00 UTC > 10:00 NST';
+    ok $nst-early <= $utc-later && $utc-later >= $nst-early, '<= and >=';
+    is ($nst-early <=> $utc-later), Less, '<=> Less';
+    is ($utc-later cmp $nst-early), More, 'cmp More';
+    is ($utc-later - $nst-early), 2700, 'difference is +45 minutes (+2700s)';
+    is ($nst-early - $utc-later), -2700, 'reverse difference is -2700s';
+
+    # Adding 2700s to NST makes it equal to the UTC instant while staying in NST
+    my $shifted = $nst-early.add-seconds(2700);
+    is $shifted.time-zone, 'NST', 'add-seconds keeps NST time-zone';
+    ok $shifted == $utc-later, '10:00 NST + 45m == 05:00 UTC';
+    ok !($shifted === $utc-later), 'equal instants in different zones remain distinct value objects';
+};
+
+subtest 'Native Raku DateTime interop across global timezones', {
+    # All of these represent the EXACT SAME instant: 2024-06-29T08:45:00.125000Z
+    # = BS 2081-03-15T14:30:00.125000+05:45 (NST)
+    # = BS 2081-03-15T08:45:00.125000+00:00 (UTC)
+    my @global-isos = (
+        '2024-06-28T20:45:00.125000-12:00', # Baker Island (-12:00)
+        '2024-06-29T03:45:00.125000-05:00', # Bogota / CDT (-05:00)
+        '2024-06-29T04:45:00.125000-04:00', # New York EDT (-04:00)
+        '2024-06-29T08:45:00.125000Z',      # UTC (+00:00)
+        '2024-06-29T14:15:00.125000+05:30', # India IST (+05:30)
+        '2024-06-29T14:30:00.125000+05:45', # Nepal NST (+05:45)
+        '2024-06-29T17:45:00.125000+09:00', # Tokyo JST (+09:00)
+        '2024-06-29T22:45:00.125000+14:00', # Kiritimati LINT (+14:00)
+    );
+
+    plan +@global-isos * 4;
+
+    my $expected-nst = '2081-03-15T14:30:00.125000+05:45';
+    my $expected-utc = '2081-03-15T08:45:00.125000+00:00';
+
+    for @global-isos -> $iso {
+        my DateTime $raku-dt = DateTime.new($iso);
+        my $bs-nst = NepaliDateTime::DateTime.from-datetime($raku-dt);
+        my $bs-utc = NepaliDateTime::DateTime.from-datetime($raku-dt, time-zone => 'UTC');
+
+        is $bs-nst.isoformat, $expected-nst, "$iso -> BS NST";
+        is $bs-utc.isoformat, $expected-utc, "$iso -> BS UTC";
+        is $bs-nst.Instant.to-posix[0], $raku-dt.Instant.to-posix[0], "$iso: Instant exact match";
+        is $bs-utc.DateTime.Instant.to-posix[0], $raku-dt.Instant.to-posix[0], "$iso: DateTime coercion exact match";
+    }
+};
+
+subtest 'Timestamp and Instant round-trips across pre-1970, epoch, modern, and post-2038', {
+    my @epochs = (
+        -1_632_096_000,         # 1918-04-14T00:00:00Z (BS 1975-01-02)
+        -600_000_000.875,       # 1950-12-27 negative fractional
+        -20_700,                # 1969-12-31T18:15:00Z == 1970-01-01 00:00:00 NST
+        -0.000001,              # 1us before Unix epoch
+        0,                      # Unix epoch
+        0.000001,               # 1us after Unix epoch
+        1_719_650_700.25,       # 2024-06-29T08:45:00.25Z
+        2_147_483_647.999999,   # 32-bit time_t max + 999999us
+        2_147_483_648.000001,   # post-2038 + 1us
+        2_344_032_000,          # 2044-04-12T00:00:00Z (BS 2100-12-30)
+    );
+
+    plan +@epochs * 6;
+
+    for @epochs -> $ep {
+        my $nst = NepaliDateTime::DateTime.from-timestamp($ep);
+        my $utc = NepaliDateTime::DateTime.from-timestamp($ep, :utc);
+
+        is $nst.to-timestamp, $ep, "epoch $ep: NST to-timestamp exact round-trip";
+        is $utc.to-timestamp, $ep, "epoch $ep: UTC to-timestamp exact round-trip";
+        ok $nst == $utc, "epoch $ep: NST == UTC";
+        is ($nst - $utc), 0, "epoch $ep: NST - UTC == 0";
+
+        my $from-inst-nst = NepaliDateTime::DateTime.from-instant($nst.Instant);
+        my $from-inst-utc = NepaliDateTime::DateTime.from-instant($utc.Instant, time-zone => 'UTC');
+        ok $from-inst-nst === $nst, "epoch $ep: NST Instant round-trip ===";
+        ok $from-inst-utc === $utc, "epoch $ep: UTC Instant round-trip ===";
+    }
+};
+
+subtest 'DateTime strptime/strftime round-trip in both NST and UTC', {
+    plan 8;
+
+    my $nst = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 45, 654_321);
+    my $utc = $nst.utc;
+
+    my $s-nst = $nst.strftime('%Y-%m-%dT%H:%M:%S.%f%z');
+    my $s-utc = $utc.strftime('%Y-%m-%dT%H:%M:%S.%f%z');
+    is $s-nst, '2081-03-15T14:30:45.654321+0545', 'NST strftime %f%z';
+    is $s-utc, '2081-03-15T08:45:45.654321+0000', 'UTC strftime %f%z';
+
+    my $p-nst = NepaliDateTime::DateTime.strptime($s-nst, '%Y-%m-%dT%H:%M:%S.%f%z');
+    my $p-utc = NepaliDateTime::DateTime.strptime($s-utc, '%Y-%m-%dT%H:%M:%S.%f%z');
+    ok $p-nst === $nst, 'NST strptime exact value round-trip';
+    ok $p-utc === $utc, 'UTC strptime exact value round-trip';
+    ok $p-nst == $p-utc, 'parsed NST and parsed UTC represent the same instant';
+
+    # %Z zone name round-trip
+    my $p-z-nst = NepaliDateTime::DateTime.strptime('2081-03-15 14:30:45 NST', '%Y-%m-%d %H:%M:%S %Z');
+    my $p-z-utc = NepaliDateTime::DateTime.strptime('2081-03-15 08:45:45 UTC', '%Y-%m-%d %H:%M:%S %Z');
+    is $p-z-nst.time-zone, 'NST', '%Z NST parsed';
+    is $p-z-utc.time-zone, 'UTC', '%Z UTC parsed';
+    ok $p-z-nst == $p-z-utc, '%Z NST and UTC instants match';
+};

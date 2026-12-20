@@ -1,0 +1,81 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 5;
+
+subtest 'Native Raku Date, DateTime, and Instant interoperability' => {
+    # Convert from ANY timezone Raku DateTime (e.g. New York EDT -04:00) into BS NST & UTC
+    my DateTime $ny = DateTime.new('2024-06-29T04:45:00.250000-04:00');
+    my $bs-nst = NepaliDateTime::DateTime.from-datetime($ny);
+    my $bs-utc = NepaliDateTime::DateTime.from-datetime($ny, :time-zone('UTC'));
+    is $bs-nst.isoformat, '2081-03-15T14:30:00.250000+05:45', 'NY -04:00 -> BS NST +05:45';
+    is $bs-utc.isoformat, '2081-03-15T08:45:00.250000+00:00', 'NY -04:00 -> BS UTC +00:00';
+    ok $bs-nst == $bs-utc, 'NST and UTC from NY DateTime are equal instants';
+
+    # Coerce back to native Raku DateTime and Instant
+    my DateTime $back = $bs-nst.DateTime;
+    is $back.timezone, 20700, 'native Raku DateTime has +20700 timezone';
+    is $back.Instant.to-posix[0], $ny.Instant.to-posix[0], 'exact POSIX round-trip through Raku DateTime';
+
+    my Instant $inst = $bs-nst.Instant;
+    my $from-inst = NepaliDateTime::DateTime.from-instant($inst);
+    ok $from-inst == $bs-nst, 'Instant round-trip preserves exact instant';
+
+    # Construct via multi method new(DateTime:D)
+    my $via-new = NepaliDateTime::DateTime.new($ny);
+    ok $via-new == $bs-nst, 'NepaliDateTime::DateTime.new($raku-dt)';
+};
+
+subtest 'Value identity (WHICH), Sets, Bags, and unique' => {
+    my $d1 = NepaliDateTime::Date.new(2081, 3, 15);
+    my $d2 = NepaliDateTime::Date.new(2081, 3, 15);
+    my $d3 = NepaliDateTime::Date.new(2081, 3, 16);
+
+    ok $d1 === $d2, 'equal BS Dates are value-identical (===)';
+    nok $d1 === $d3, 'different BS Dates are not ===';
+    is ($d1, $d2, $d3).unique.elems, 2, '.unique deduplicates NepaliDateTime::Date';
+
+    my Set $s = set($d1, $d2, $d3);
+    is $s.elems, 2, 'Set deduplicates NepaliDateTime::Date';
+    ok $d1 ∈ $s, 'set membership (∈) works';
+
+    my Bag $b = bag($d1, $d2, $d3);
+    is $b{$d1}, 2, 'Bag counts duplicate Dates';
+
+    # DateTime WHICH distinguishes zone while == compares instant
+    my $dt-nst = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 0);
+    my $dt-utc = $dt-nst.utc;
+    ok  $dt-nst == $dt-utc, 'NST and UTC of same instant are ==';
+    nok $dt-nst === $dt-utc, 'NST and UTC have distinct WHICH (===)';
+    ok  $dt-nst === NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 0), 'identical DateTimes are ===';
+};
+
+subtest 'Native Raku Ranges (..) and Sequences (...)' => {
+    my @r = (NepaliDateTime::Date.new(2081, 3, 30) .. NepaliDateTime::Date.new(2081, 4, 2)).list;
+    is-deeply @r.map(*.isoformat).List,
+              ('2081-03-30', '2081-03-31', '2081-04-01', '2081-04-02'),
+              'native .. range uses .succ across month boundary';
+
+    # Reverse sequence using .pred
+    my @rev = (NepaliDateTime::Date.new(2081, 4, 1), *.pred ... NepaliDateTime::Date.new(2081, 3, 30));
+    is-deeply @rev.map(*.isoformat).List,
+              ('2081-04-01', '2081-03-31', '2081-03-30'),
+              'reverse sequence using .pred';
+};
+
+subtest 'Role NepaliDateTime::Dateish shared interface' => {
+    my $d  = NepaliDateTime::Date.new(2081, 3, 15);
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 0);
+    ok $d  ~~ NepaliDateTime::Dateish, 'Date does Dateish';
+    ok $dt ~~ NepaliDateTime::Dateish, 'DateTime does Dateish';
+    nok $dt ~~ NepaliDateTime::Date,   'DateTime is NOT a Date (clean separation like Raku core)';
+};
+
+subtest 'Reconstructible .raku representation' => {
+    use MONKEY-SEE-NO-EVAL;
+    my $d  = NepaliDateTime::Date.new(2081, 3, 15);
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 5, 123456, :time-zone('UTC'));
+    ok EVAL($d.raku)  === $d,  'EVAL($d.raku) === $d';
+    ok EVAL($dt.raku) === $dt, 'EVAL($dt.raku) === $dt';
+};

@@ -1,0 +1,162 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 4;
+
+subtest 'Published historical UTC/NST examples verified against native Raku DateTime' => {
+    my @cases = (
+        ('BS 1975-01-01 anchor (AD 1918-04-13 NST, pre-1970)',
+         1918, 4, 12, 18, 15, 0, '1975-01-01T00:00:00+05:45', Nil, 'Saturday'),
+        ('Unix epoch 0 (1970-01-01T00:00:00Z = BS 2026-09-17)',
+         1970, 1, 1, 0, 0, 0, '2026-09-17T05:45:00+05:45', '2026-09-17T00:00:00+00:00', 'Thursday'),
+        ('NST adoption date (1986-01-01T00:00:00Z = BS 2042-09-17)',
+         1986, 1, 1, 0, 0, 0, '2042-09-17T05:45:00+05:45', '2042-09-17T00:00:00+00:00', 'Wednesday'),
+        ('Y2K midnight NST (1999-12-31T18:15:00Z)',
+         1999, 12, 31, 18, 15, 0, '2056-09-17T00:00:00+05:45', '2056-09-16T18:15:00+00:00', 'Saturday'),
+        ('Y2K midnight UTC (2000-01-01T00:00:00Z)',
+         2000, 1, 1, 0, 0, 0, '2056-09-17T05:45:00+05:45', '2056-09-17T00:00:00+00:00', 'Saturday'),
+        ('Century leap day AD 2000-02-29T18:15:00Z -> AD 2000-03-01 NST',
+         2000, 2, 29, 18, 15, 0, '2056-11-18T00:00:00+05:45', '2056-11-17T18:15:00+00:00', 'Wednesday'),
+        ('2015 Gorkha earthquake (USGS 2015-04-25T06:11:25Z = 12 Baishakh 2072 11:56:25 NST)',
+         2015, 4, 25, 6, 11, 25, '2072-01-12T11:56:25+05:45', '2072-01-12T06:11:25+00:00', 'Saturday'),
+        ('Leap day AD 2024-02-29T18:15:00Z -> AD 2024-03-01 NST',
+         2024, 2, 29, 18, 15, 0, '2080-11-18T00:00:00+05:45', '2080-11-17T18:15:00+00:00', 'Friday'),
+        ('32-bit signed time_t max 2^31-1 (2038-01-19T03:14:07Z)',
+         2038, 1, 19, 3, 14, 7, '2094-10-06T08:59:07+05:45', '2094-10-06T03:14:07+00:00', 'Tuesday'),
+        ('Post-2038 2^31 (2038-01-19T03:14:08Z)',
+         2038, 1, 19, 3, 14, 8, '2094-10-06T08:59:08+05:45', '2094-10-06T03:14:08+00:00', 'Tuesday'),
+        ('BS 2100 max day (AD 2044-04-12T00:00:00Z, post-2038)',
+         2044, 4, 12, 0, 0, 0, '2100-12-30T05:45:00+05:45', '2100-12-30T00:00:00+00:00', 'Tuesday'),
+    );
+
+    for @cases -> ($label, $ay, $am, $ad, $uh, $um, $us, $exp-nst, $exp-utc, $exp-wd) {
+        my DateTime $oracle = DateTime.new(
+            year => $ay, month => $am, day => $ad,
+            hour => $uh, minute => $um, second => $us, timezone => 0
+        );
+        my Int $epoch = $oracle.posix;
+        my $nst = NepaliDateTime::DateTime.from-timestamp($epoch);
+
+        is $nst.isoformat,    $exp-nst, "$label: NST isoformat";
+        is $nst.day-name,     $exp-wd,  "$label: NST weekday";
+        is $nst.to-timestamp, $epoch,   "$label: NST to-timestamp == Raku DateTime.posix";
+        is NepaliDateTime::Date.from-timestamp($epoch).isoformat, $nst.date.isoformat,
+           "$label: Date.from-timestamp agrees";
+
+        if $exp-utc.defined {
+            my $utc = NepaliDateTime::DateTime.from-timestamp($epoch, :utc);
+            is $utc.isoformat,    $exp-utc, "$label: UTC isoformat";
+            is $utc.to-timestamp, $epoch,   "$label: UTC to-timestamp";
+            is-deeply $utc.to-ad-datetime, ($ay, $am, $ad, $uh, $um, $us, 0), "$label: UTC AD fields";
+            ok $nst == $utc,      "$label: NST == UTC";
+            is ($nst - $utc), 0,  "$label: NST - UTC == 0";
+            is $nst.utc.isoformat, $exp-utc, "$label: .utc matches";
+            is $utc.nst.isoformat, $exp-nst, "$label: .nst matches";
+        }
+    }
+};
+
+subtest '126-year BS 1975..2100 pure-Raku epoch sweep vs native Raku DateTime' => {
+    my Int $checked = 0;
+    my Int $errors  = 0;
+    for 1975 .. 2100 -> $y {
+        my Int $last = NepaliDateTime::Date.days-in-month-for($y, 12);
+        for (NepaliDateTime::Date.new($y, 1, 1), NepaliDateTime::Date.new($y, 12, $last)) -> $d {
+            my $dt-nst = NepaliDateTime::DateTime.combine($d, 12, 34, 56);
+            my $ts     = $dt-nst.to-timestamp;
+            my $rt-nst = NepaliDateTime::DateTime.from-timestamp($ts);
+            my $raku-dt = $dt-nst.DateTime;
+
+            $errors++ unless $ts == $raku-dt.posix
+                          && $rt-nst == $dt-nst
+                          && $rt-nst.isoformat eq $dt-nst.isoformat;
+
+            my $dt-utc = $dt-nst.utc;
+            my $rt-utc = NepaliDateTime::DateTime.from-timestamp($ts, :time-zone('UTC'));
+            $errors++ unless $rt-utc == $dt-nst
+                          && $rt-utc.isoformat eq $dt-utc.isoformat
+                          && $rt-utc.to-timestamp == $ts;
+
+            if 1975 < $y < 2100 && $d.month == 1 && $d.day == 1 {
+                my Int $nst-mid = NepaliDateTime::DateTime.combine($d, 0, 0, 0).to-timestamp.Int;
+                my $before = NepaliDateTime::Date.from-timestamp($nst-mid - 1);
+                my $at     = NepaliDateTime::Date.from-timestamp($nst-mid);
+                $errors++ unless $before == $d.add-days(-1) && $at == $d;
+            }
+            $checked++;
+        }
+    }
+    is $checked, 252, 'checked start & end of all 126 BS years';
+    is $errors,    0, 'zero mismatches across all 126 years in NST and UTC';
+};
+
+subtest 'Sub-second, negative boundaries, ENV{TZ} independence, and range bounds' => {
+    for (
+        (-86401, 'UTC', '2026-09-15T23:59:59+00:00'),
+        (-86400, 'UTC', '2026-09-16T00:00:00+00:00'),
+        (-1,     'UTC', '2026-09-16T23:59:59+00:00'),
+        (0,      'UTC', '2026-09-17T00:00:00+00:00'),
+        (86399,  'UTC', '2026-09-17T23:59:59+00:00'),
+        (86400,  'UTC', '2026-09-18T00:00:00+00:00'),
+        (-20701, 'NST', '2026-09-16T23:59:59+05:45'),
+        (-20700, 'NST', '2026-09-17T00:00:00+05:45'),
+        (-20699, 'NST', '2026-09-17T00:00:01+05:45'),
+    ) -> ($ep, $tz, $exp) {
+        my $dt = NepaliDateTime::DateTime.from-timestamp($ep, :time-zone($tz));
+        is $dt.isoformat,    $exp, "boundary epoch $ep ($tz)";
+        is $dt.to-timestamp, $ep,  "boundary epoch $ep ($tz) round-trip";
+    }
+
+    is NepaliDateTime::DateTime.from-timestamp(-0.0000004, :utc).isoformat,
+       '2026-09-17T00:00:00+00:00', '-0.0000004 carries to epoch 0';
+    is NepaliDateTime::DateTime.from-timestamp(-0.0000006, :utc).isoformat,
+       '2026-09-16T23:59:59.999999+00:00', '-0.0000006 stays at -1s + 999999us';
+    is NepaliDateTime::DateTime.from-timestamp(-86400.0000001, :utc).isoformat,
+       '2026-09-16T00:00:00+00:00', '-86400.0000001 carries across negative day boundary';
+    is NepaliDateTime::DateTime.from-timestamp(-0.25, :utc).to-timestamp, -0.25, '-0.25 exact Rat round-trip';
+    is NepaliDateTime::DateTime.from-timestamp(0.29,  :utc).microsecond, 290000, '+0.29 exact';
+    is NepaliDateTime::DateTime.from-timestamp(-0.29, :utc).microsecond, 710000, '-0.29 exact';
+
+    # Range boundaries on in-timezone
+    throws-like { NepaliDateTime::DateTime.min.utc }, X::NepaliDateTime::OutOfRange, 'min NST -> UTC out of range';
+    throws-like { NepaliDateTime::DateTime.new(2100, 12, 30, 20, 0, 0, :time-zone('UTC')).nst },
+                X::NepaliDateTime::OutOfRange, '2100-12-30T20:00 UTC -> NST out of range';
+
+    # ENV{TZ} independence
+    my Int $t = 1719650700;
+    for <UTC America/New_York Asia/Kathmandu Pacific/Auckland> -> $tz {
+        temp %*ENV<TZ> = $tz;
+        is NepaliDateTime::DateTime.from-timestamp($t).isoformat,
+           '2081-03-15T14:30:00+05:45', "NST ignores ENV<TZ>=$tz";
+        is NepaliDateTime::DateTime.from-timestamp($t, :utc).isoformat,
+           '2081-03-15T08:45:00+00:00', "UTC ignores ENV<TZ>=$tz";
+    }
+};
+
+subtest 'from-timestamp strict option and input validation' => {
+    is NepaliDateTime::DateTime.from-timestamp(0).tzname,                           'NST', 'default -> NST';
+    is NepaliDateTime::DateTime.from-timestamp(0, :utc).tzname,                     'UTC', ':utc -> UTC';
+    is NepaliDateTime::DateTime.from-timestamp(0, :!utc).tzname,                    'NST', ':!utc -> NST';
+    is NepaliDateTime::DateTime.from-timestamp(0, :time-zone('UTC')).tzname,        'UTC', ':time-zone(UTC)';
+    is NepaliDateTime::DateTime.from-timestamp(0, :time-zone('NST')).tzname,        'NST', ':time-zone(NST)';
+    is NepaliDateTime::DateTime.from-timestamp(0, :utc, :time-zone('UTC')).tzname,  'UTC', 'agreeing UTC';
+    is NepaliDateTime::DateTime.from-timestamp(0, :!utc, :time-zone('NST')).tzname, 'NST', 'agreeing NST';
+
+    throws-like { NepaliDateTime::DateTime.from-timestamp(0, :utc, :time-zone('NST')) },
+                X::NepaliDateTime::InvalidArgument, 'conflicting :utc + :time-zone(NST) throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(0, :!utc, :time-zone('UTC')) },
+                X::NepaliDateTime::InvalidArgument, 'conflicting :!utc + :time-zone(UTC) throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(0, :time-zone('utc')) },
+                X::NepaliDateTime::InvalidTimeZone, 'lowercase utc throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(0, :time-zone('Asia/Kathmandu')) },
+                X::NepaliDateTime::InvalidTimeZone, 'IANA zone throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(NaN) },
+                X::NepaliDateTime::InvalidArgument, 'NaN epoch throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(Inf) },
+                X::NepaliDateTime::InvalidArgument, 'Inf epoch throws';
+    throws-like { NepaliDateTime::DateTime.from-timestamp(-Inf) },
+                X::NepaliDateTime::InvalidArgument, '-Inf epoch throws';
+    throws-like { NepaliDateTime::Date.from-timestamp(NaN) },
+                X::NepaliDateTime::InvalidArgument, 'Date.from-timestamp(NaN) throws';
+};

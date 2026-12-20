@@ -1,0 +1,80 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 4;
+
+subtest 'strftime English & Devanagari directives' => {
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 14, 30, 5, 123456);
+    is $dt.strftime('%Y-%m-%d %H:%M:%S.%f %z %Z'),
+       '2081-03-15 14:30:05.123456 +0545 NST', 'full English strftime (NST)';
+    is $dt.utc.strftime('%Y-%m-%d %H:%M:%S %z %Z'),
+       '2081-03-15 08:45:05 +0000 UTC', 'full English strftime (UTC)';
+    is $dt.strftime('%A, %d %B %Y (%I:%M %p)'),
+       'Saturday, 15 Asar 2081 (02:30 PM)', '12-hour clock + full names';
+    is $dt.strftime-np('%K-%n-%D %G %h:%l:%s'),
+       '२०८१-०३-१५ शनिबार १४:३०:०५', 'Devanagari directives';
+    is $dt.format-devanagari, '२०८१ असार १५, शनिबार १४:३०:०५', 'DateTime format-devanagari';
+
+    my $d = NepaliDateTime::Date.new(2081, 3, 15);
+    is $d.strftime('%Y-%m-%d|%z|%Z|%I'), '2081-03-15|||12', 'plain Date %z/%Z empty, %I is 12';
+};
+
+subtest 'strptime date & datetime parsing' => {
+    my $d = NepaliDateTime::Date.strptime('15 Asar 2081', '%d %B %Y');
+    is $d.isoformat, '2081-03-15', 'Date.strptime English month';
+
+    my $d-np = NepaliDateTime::Date.strptime('2081 असार 15', '%Y %N %d');
+    is $d-np.isoformat, '2081-03-15', 'Date.strptime Devanagari month';
+
+    my $d-noyear = NepaliDateTime::Date.strptime('Saturday 15 Asar', '%A %d %B');
+    is $d-noyear.isoformat, '1975-03-15', 'missing year defaults to MINYEAR (1975)';
+
+    my $dt12 = NepaliDateTime::DateTime.strptime('2081-03-15 02:30:05 PM', '%Y-%m-%d %I:%M:%S %p');
+    is $dt12.isoformat, '2081-03-15T14:30:05+05:45', '12-hour PM parsing';
+
+    my $dt-mid = NepaliDateTime::DateTime.strptime('2081-03-15 12:15 AM', '%Y-%m-%d %I:%M %p');
+    is $dt-mid.isoformat, '2081-03-15T00:15:00+05:45', '12:15 AM -> 00:15';
+};
+
+subtest 'strptime %z / %Z zone parsing and conflict detection' => {
+    for (
+        ('2081-03-15T08:45:00Z',          '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T08:45:00+00:00', 'UTC'),
+        ('2081-03-15T08:45:00+00:00',     '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T08:45:00+00:00', 'UTC'),
+        ('2081-03-15T08:45:00+0000',      '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T08:45:00+00:00', 'UTC'),
+        ('2081-03-15T08:45:00-00:00',     '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T08:45:00+00:00', 'UTC'),
+        ('2081-03-15T14:30:00+05:45',     '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T14:30:00+05:45', 'NST'),
+        ('2081-03-15T14:30:00+0545',      '%Y-%m-%dT%H:%M:%S%z',    '2081-03-15T14:30:00+05:45', 'NST'),
+        ('2081-03-15T14:30:00+05:45 NST', '%Y-%m-%dT%H:%M:%S%z %Z', '2081-03-15T14:30:00+05:45', 'NST'),
+        ('2081-03-15T08:45:00Z UTC',      '%Y-%m-%dT%H:%M:%S%z %Z', '2081-03-15T08:45:00+00:00', 'UTC'),
+    ) -> ($s, $f, $exp-iso, $exp-tz) {
+        my $dt = NepaliDateTime::DateTime.strptime($s, $f);
+        is $dt.isoformat, $exp-iso, "parse '$s' isoformat";
+        is $dt.tzname,    $exp-tz,  "parse '$s' tzname";
+    }
+
+    # Round-trip strftime <-> strptime
+    my $src-nst = NepaliDateTime::DateTime.new(2081, 3, 15, 2, 0, 0, 123456);
+    my $src-utc = $src-nst.utc;
+    my $fmt = '%Y-%m-%dT%H:%M:%S.%f%z %Z';
+    my $rt-nst = NepaliDateTime::DateTime.strptime($src-nst.strftime($fmt), $fmt);
+    my $rt-utc = NepaliDateTime::DateTime.strptime($src-utc.strftime($fmt), $fmt);
+    ok $rt-nst == $src-nst && $rt-nst.tzname eq 'NST', 'NST round-trip';
+    ok $rt-utc == $src-utc && $rt-utc.tzname eq 'UTC', 'UTC round-trip';
+    ok $rt-nst == $rt-utc, 'round-tripped NST == UTC';
+};
+
+subtest 'strptime strict error handling' => {
+    throws-like { NepaliDateTime::DateTime.strptime('2081-03-15T14:30:00+05:30', '%Y-%m-%dT%H:%M:%S%z') },
+                X::NepaliDateTime::InvalidTimeZone, '+05:30 rejected';
+    throws-like { NepaliDateTime::DateTime.strptime('2081-03-15T14:30:00-05:45', '%Y-%m-%dT%H:%M:%S%z') },
+                X::NepaliDateTime::InvalidTimeZone, '-05:45 rejected';
+    throws-like { NepaliDateTime::DateTime.strptime('2081-03-15T14:30:00+05:45 UTC', '%Y-%m-%dT%H:%M:%S%z %Z') },
+                X::NepaliDateTime::InvalidTimeZone, 'conflicting +05:45 UTC rejected';
+    throws-like { NepaliDateTime::DateTime.strptime('2081-03-15T08:45:00Z NST', '%Y-%m-%dT%H:%M:%S%z %Z') },
+                X::NepaliDateTime::InvalidTimeZone, 'conflicting Z NST rejected';
+    throws-like { NepaliDateTime::Date.strptime('2081-03-15 25:99', '%Y-%m-%d %H:%M') },
+                X::NepaliDateTime::InvalidTime, 'impossible time rejected even in Date.strptime';
+    throws-like { NepaliDateTime::Date.strptime("2081-03-15\n", '%Y-%m-%d') },
+                X::NepaliDateTime::ParseError, 'trailing newline rejected in strptime';
+};

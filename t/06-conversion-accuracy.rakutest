@@ -1,0 +1,155 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+use NepaliDateTime::Data;
+
+plan 4;
+
+subtest 'Published historical BS <-> AD anchor dates and weekdays', {
+    my @anchors = (
+        # (BS y, m, d,  AD y, m, d,  expected weekday 0=Sun..6=Sat, label)
+        (1975,  1,  1,  1918,  4, 13, 6, 'BS 1975-01-01 anchor (Sat)'),
+        (2000,  1,  1,  1943,  4, 14, 3, 'BS 2000 New Year (Wed)'),
+        (2007, 11,  7,  1951,  2, 18, 0, 'Nepal Democracy Day 2007 (Sun)'),
+        (2010,  2, 16,  1953,  5, 29, 5, 'First Mount Everest ascent (Fri)'),
+        (2026,  9, 17,  1970,  1,  1, 4, 'Unix epoch 1970-01-01 (Thu)'),
+        (2056, 11, 17,  2000,  2, 29, 2, 'Century leap day 2000-02-29 (Tue)'),
+        (2072,  1, 12,  2015,  4, 25, 6, '2015 Gorkha earthquake (Sat)'),
+        (2072,  6,  3,  2015,  9, 20, 0, 'Constitution of Nepal 2072 (Sun)'),
+        (2080, 11, 17,  2024,  2, 29, 4, 'Leap day 2024-02-29 (Thu)'),
+        (2081,  1,  1,  2024,  4, 13, 6, 'BS 2081 New Year (Sat)'),
+        (2081,  3, 15,  2024,  6, 29, 6, 'Reference date 2081-03-15 (Sat)'),
+        (2082,  1,  1,  2025,  4, 14, 1, 'BS 2082 New Year (Mon)'),
+        (2083,  9,  5,  2026, 12, 20, 0, '2026-12-20 (Sun)'),
+        (2094, 10,  6,  2038,  1, 19, 2, '32-bit time_t rollover date (Tue)'),
+        (2100, 11, 17,  2044,  2, 29, 1, 'Leap day 2044-02-29 (Mon)'),
+        (2100, 12, 30,  2044,  4, 12, 2, 'BS 2100-12-30 max date (Tue)'),
+    );
+
+    plan +@anchors * 5;
+
+    for @anchors -> ($by, $bm, $bd, $ay, $am, $ad, $wday, $label) {
+        my $bs = NepaliDateTime::Date.new($by, $bm, $bd);
+        my Date $greg = Date.new($ay, $am, $ad);
+
+        is-deeply $bs.to-ad, ($ay, $am, $ad), "$label: BS -> AD tuple";
+        is $bs.Date, $greg, "$label: BS -> native Raku Date";
+        is NepaliDateTime::Date.from-ad($ay, $am, $ad), $bs, "$label: AD -> BS round-trip";
+        is $bs.weekday, $wday, "$label: weekday Sun=0..Sat=6";
+        is $bs.weekday-iso, $greg.day-of-week, "$label: ISO weekday matches Raku core Date";
+    }
+};
+
+subtest 'Exhaustive 46,021-day bijection sweep across all 126 BS years (1975..2100)', {
+    plan 5;
+
+    my Int $expected-ord = 1;
+    my Date $expected-ad = Date.new(1918, 4, 13);
+    my Int $ord-mismatches   = 0;
+    my Int $ad-mismatches    = 0;
+    my Int $rt-mismatches    = 0;
+    my Int $wday-mismatches  = 0;
+    my Int $checked          = 0;
+
+    for MINYEAR .. MAXYEAR -> $y {
+        for 1 .. 12 -> $m {
+            my Int $dim = NepaliDateTime::Date.days-in-month-for($y, $m);
+            for 1 .. $dim -> $d {
+                my Int $ord = ymd-to-ordinal($y, $m, $d);
+                if $ord != $expected-ord {
+                    $ord-mismatches++;
+                }
+
+                my ($ry, $rm, $rd) = ordinal-to-ymd($ord);
+                if $ry != $y || $rm != $m || $rd != $d {
+                    $rt-mismatches++;
+                }
+
+                my ($ay, $am, $ad) = jdn-to-ad(REF-JDN + $ord - 1);
+                if $ay != $expected-ad.year || $am != $expected-ad.month || $ad != $expected-ad.day {
+                    $ad-mismatches++;
+                }
+
+                # Weekday: Sun=0..Sat=6 vs Raku core Date.day-of-week (Mon=1..Sun=7)
+                my Int $bs-iso = (($ord - 1 + 6) % 7) || 7;
+                if $bs-iso != $expected-ad.day-of-week {
+                    $wday-mismatches++;
+                }
+
+                $expected-ord++;
+                $expected-ad = $expected-ad.succ;
+                $checked++;
+            }
+        }
+    }
+
+    is $checked, MAXORDINAL, "checked every single day ($checked == MAXORDINAL)";
+    is $ord-mismatches, 0, 'ordinal strictly monotonic 1..MAXORDINAL with zero gaps';
+    is $rt-mismatches, 0, 'ordinal-to-ymd(ymd-to-ordinal) exact identity for all 46,021 days';
+    is $ad-mismatches, 0, 'pure-Raku JDN matches Raku core Date.succ on every single day';
+    is $wday-mismatches, 0, 'weekday matches Raku core Date.day-of-week on every single day';
+};
+
+subtest 'Every BS month boundary (29, 30, 31, and 32-day months) and year transitions', {
+    plan 4;
+
+    my Int $month-transitions = 0;
+    my Int $year-transitions  = 0;
+    my Int $ad-step-errors    = 0;
+    my Int $saw29 = 0;
+    my Int $saw32 = 0;
+
+    for MINYEAR .. MAXYEAR -> $y {
+        for 1 .. 12 -> $m {
+            my Int $dim = NepaliDateTime::Date.days-in-month-for($y, $m);
+            $saw29++ if $dim == 29;
+            $saw32++ if $dim == 32;
+
+            my $last = NepaliDateTime::Date.new($y, $m, $dim);
+            last if $y == MAXYEAR && $m == 12;
+
+            my $next = $last.succ;
+            $month-transitions++;
+            $year-transitions++ if $m == 12;
+
+            my ($ny, $nm, $nd) = $m == 12 ?? ($y + 1, 1, 1) !! ($y, $m + 1, 1);
+            if $next.year != $ny || $next.month != $nm || $next.day != $nd
+               || $next.Date != $last.Date.succ
+               || $next.pred != $last {
+                $ad-step-errors++;
+            }
+        }
+    }
+
+    is $month-transitions, 126 * 12 - 1, 'checked all 1,511 BS month-end transitions';
+    is $year-transitions, 125, 'checked all 125 BS New Year transitions';
+    ok $saw29 > 0 && $saw32 > 0, "verified both 29-day ($saw29) and 32-day ($saw32) BS months";
+    is $ad-step-errors, 0, 'zero errors across all month/year boundaries and AD .succ/.pred';
+};
+
+subtest 'Gregorian leap years and common years (1918..2044) conversion accuracy', {
+    my @leap-years   = 1920, 1924, 1940, 1968, 1972, 1996, 2000, 2004, 2020, 2024, 2028, 2040, 2044;
+    my @common-years = 1919, 1950, 1970, 1999, 2001, 2019, 2023, 2025, 2038, 2043;
+
+    plan +@leap-years * 3 + +@common-years * 2;
+
+    for @leap-years -> $y {
+        my $feb28 = NepaliDateTime::Date.from-ad($y, 2, 28);
+        my $feb29 = NepaliDateTime::Date.from-ad($y, 2, 29);
+        my $mar01 = NepaliDateTime::Date.from-ad($y, 3, 1);
+
+        is $feb29 - $feb28, 1, "leap year $y: Feb 29 is 1 day after Feb 28";
+        is $mar01 - $feb29, 1, "leap year $y: Mar 1 is 1 day after Feb 29";
+        is $feb29.to-ad-string, sprintf('%04d-02-29', $y), "leap year $y: Feb 29 round-trips";
+    }
+
+    for @common-years -> $y {
+        my $feb28 = NepaliDateTime::Date.from-ad($y, 2, 28);
+        my $mar01 = NepaliDateTime::Date.from-ad($y, 3, 1);
+
+        is $mar01 - $feb28, 1, "common year $y: Mar 1 is 1 day after Feb 28";
+        throws-like { NepaliDateTime::Date.from-ad($y, 2, 29) },
+            X::NepaliDateTime::InvalidDate,
+            "common year $y: Feb 29 rejected";
+    }
+};
