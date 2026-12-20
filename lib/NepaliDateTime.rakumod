@@ -1,6 +1,6 @@
 unit module NepaliDateTime:ver<0.05>:auth<zef:sumanstats>;
 
-use NepaliDateTime::Data;
+need NepaliDateTime::Data;
 use NepaliDateTime::Dateish;
 need NepaliDateTime::Date;
 need NepaliDateTime::DateTime;
@@ -10,7 +10,7 @@ our constant Date     = NepaliDateTime::Date;
 our constant DateTime = NepaliDateTime::DateTime;
 our constant Dateish  = NepaliDateTime::Dateish;
 
-# Re-export exceptions and Devanagari helper
+# Re-export exceptions
 sub EXPORT {
     Map.new:
         'X::NepaliDateTime'                  => X::NepaliDateTime,
@@ -21,7 +21,10 @@ sub EXPORT {
         'X::NepaliDateTime::InvalidArgument' => X::NepaliDateTime::InvalidArgument,
         'X::NepaliDateTime::ParseError'      => X::NepaliDateTime::ParseError,
         'X::NepaliDateTime::TypeMismatch'    => X::NepaliDateTime::TypeMismatch,
-        '&to-devanagari'                     => &to-devanagari,
+}
+
+sub to-devanagari(Str() $s --> Str:D) is export {
+    $s.trans('0123456789' => '०१२३४५६७८९')
 }
 
 # Re-export Date operators
