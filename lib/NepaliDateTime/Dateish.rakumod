@@ -269,7 +269,7 @@ sub do-strptime(Str:D $str, Str:D $fmt --> Hash:D) is export {
     %cap
 }
 
-role NepaliDateTime::Dateish:ver<0.05>:auth<zef:sumankhanal> {
+role NepaliDateTime::Dateish:ver<0.06>:auth<zef:sumankhanal> {
     has Int:D $.year  is required;
     has Int:D $.month is required;
     has Int:D $.day   is required;

@@ -4,7 +4,7 @@ need NepaliDateTime::Exceptions;
 
 my &to-devanagari := &NepaliDateTime::Data::to-devanagari;
 
-class NepaliDateTime::Date:ver<0.05>:auth<zef:sumankhanal> does NepaliDateTime::Dateish {
+class NepaliDateTime::Date:ver<0.06>:auth<zef:sumankhanal> does NepaliDateTime::Dateish {
 
     submethod TWEAK(:$year, :$month, :$day) {
         validate-bs-ymd($year, $month, $day);

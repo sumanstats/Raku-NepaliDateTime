@@ -73,17 +73,28 @@ Then create a GitHub Release for `vX.Y.Z` on <https://github.com/sumanstats/Raku
 
 ### 5. Publish to the Raku Ecosystem (`zef` via `fez`)
 
-Review the distribution archive and check what files will be packaged:
+Review the distribution metadata and file list:
 
 ```bash
 fez review
 ```
 
-Inspect the file list to verify no `.precomp`, `.git`, or temporary files are included, then upload:
+Upload directly with `fez`:
 
 ```bash
 fez upload
 ```
+
+#### Windows / Manual Tarball Upload (`--file`)
+
+On Windows, `fez`'s default `Fez::Util::Pkg` / `Fez::Util::Zlib` bundler can fail with `Cannot locate native library ... error 0x7e`. To bypass the built-in bundler cleanly on any platform, build a clean tarball of tracked files with `git archive` and pass it to `fez upload --file=...`:
+
+```bash
+git archive --format=tar.gz --prefix=NepaliDateTime-X.Y.Z/ -o NepaliDateTime-X.Y.Z.tar.gz HEAD
+fez upload --file=NepaliDateTime-X.Y.Z.tar.gz
+```
+
+`git archive` includes only tracked files (no `.git`, no `.precomp`) with the `NepaliDateTime-X.Y.Z/` top-level directory expected by `fez`. Remove the local `.tar.gz` after uploading.
 
 After a few minutes, verify installation from the ecosystem:
 

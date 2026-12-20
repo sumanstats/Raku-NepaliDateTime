@@ -1,5 +1,26 @@
 Revision history for NepaliDateTime (Raku)
 
+0.06  2026-12-20
+
+    - Fix zef staging precompilation symbol collision by declaring
+      X::NepaliDateTime::* as top-level X::* classes and exporting
+      to-devanagari solely from NepaliDateTime
+    - Fix submethod TWEAK attribute access compatibility (named parameters
+      for role attributes, $!attr for class attributes)
+    - Audit fixes:
+      - Throw X::NepaliDateTime::OutOfRange in fiscal-year-end at BS 2100
+      - Restrict DateTime.from-isoformat to strict ASCII digits and T/space
+      - Reject zero-denominator Rational (1/0, 0/0) as InvalidArgument
+      - Preserve trailing literal % in strftime; reject dangling % in strptime
+      - Add %j (day-of-year), %w (numeric weekday), and %G (Devanagari
+        weekday) support to strptime
+    - Center month/year header in calendar-string / print-calendar and
+      remove Devanagari calendar option
+    - Switch distribution auth to zef:sumankhanal
+    - Expand README.md with 13 verified runnable example sections and
+      document git archive + fez upload --file=... in RELEASING.md
+    - Add t/08-audit-regressions.rakutest (8 test files, 43 subtests)
+
 0.05  2026-12-20
 
     - Initial Raku release of NepaliDateTime (Bikram Sambat 1975-2100)

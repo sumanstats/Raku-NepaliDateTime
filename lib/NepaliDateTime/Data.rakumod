@@ -1,4 +1,4 @@
-unit module NepaliDateTime::Data:ver<0.05>:auth<zef:sumankhanal>;
+unit module NepaliDateTime::Data:ver<0.06>:auth<zef:sumankhanal>;
 
 need NepaliDateTime::Exceptions;
 
