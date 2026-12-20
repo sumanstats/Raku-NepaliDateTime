@@ -212,11 +212,9 @@ my $d = NepaliDateTime::Date.new(2081, 3, 15);
 
 # Print directly to stdout
 $d.print-calendar;
-$d.print-calendar(:devanagari);
 
 # Or capture as a String
-my Str $cal-en = $d.calendar-string;
-my Str $cal-np = $d.calendar-string(:devanagari);
+my Str $cal = $d.calendar-string;
 ```
 
 ---

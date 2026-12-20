@@ -276,24 +276,20 @@ class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::D
         }
     }
 
-    method calendar-string(Bool :$devanagari = False --> Str:D) {
-        my Str $title = $devanagari
-            ?? "{@MONTH-NP[$.month]} {to-devanagari($.year.Str)}"
-            !! "{@MONTH-FULL[$.month]} $.year";
+    method calendar-string(--> Str:D) {
+        my Str $header = 'Sun Mon Tue Wed Thu Fri Sat';
+        my Str $title  = "{@MONTH-FULL[$.month]} $.year";
+        my Int $pad    = max(0, ($header.chars - $title.chars) div 2);
+
         my @lines;
-        @lines.push($title);
-        @lines.push($devanagari
-            ?? 'आइ  सोम  मंग  बुध  बिह  शुक  शनि'
-            !! 'Sun Mon Tue Wed Thu Fri Sat');
+        @lines.push((' ' x $pad) ~ $title);
+        @lines.push($header);
 
         my Int $start-wday = self.month-start.weekday;
         my Int $dim        = self.days-in-month;
         my @row            = ('   ') xx $start-wday;
         for 1 .. $dim -> $d {
-            my Str $cell = $devanagari
-                ?? to-devanagari(sprintf '%2d', $d) ~ ' '
-                !! sprintf('%3d', $d);
-            @row.push($cell);
+            @row.push(sprintf '%3d', $d);
             if @row.elems == 7 {
                 @lines.push(@row.join(' ').trim-trailing);
                 @row = ();
@@ -303,8 +299,8 @@ class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::D
         @lines.join("\n") ~ "\n"
     }
 
-    method print-calendar(Bool :$devanagari = False) {
-        print self.calendar-string(:$devanagari);
+    method print-calendar() {
+        print self.calendar-string;
     }
 }
 
