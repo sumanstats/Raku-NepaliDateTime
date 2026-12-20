@@ -4,7 +4,7 @@
   "version": "0.05",
   "api": "1",
   "raku": "6.d",
-  "auth": "zef:sumanstats",
+  "auth": "zef:sumankhanal",
   "authors": [
     "Dr Suman Khanal <suman81765@gmail.com>"
   ],

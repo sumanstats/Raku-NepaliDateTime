@@ -4,7 +4,7 @@ This guide covers cutting a new release of `NepaliDateTime` on GitHub and publis
 
 ## One-Time Setup (`fez`)
 
-Install `fez` and authenticate under the `zef:sumanstats` authority:
+Install `fez` and authenticate under the `zef:sumankhanal` authority:
 
 ```bash
 zef install fez

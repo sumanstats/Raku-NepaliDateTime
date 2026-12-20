@@ -1,6 +1,6 @@
 use v6.d;
 
-class X::NepaliDateTime:ver<0.05>:auth<zef:sumanstats> is Exception {
+class X::NepaliDateTime:ver<0.05>:auth<zef:sumankhanal> is Exception {
     has Str:D $.message is required;
 }
 
