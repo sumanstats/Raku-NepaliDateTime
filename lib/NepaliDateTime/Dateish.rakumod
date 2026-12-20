@@ -19,7 +19,10 @@ sub do-strftime($obj, Str:D $fmt --> Str:D) is export {
             $result ~= $ch;
             next;
         }
-        last if $i >= $n;
+        if $i >= $n {
+            $result ~= '%';
+            last;
+        }
         $ch = $fmt.substr($i, 1);
         $i++;
         $result ~= do given $ch {
@@ -105,6 +108,7 @@ sub do-strptime(Str:D $str, Str:D $fmt --> Hash:D) is export {
     my @month-np-pairs   = (1..12).map({ @MONTH-NP[$_]   => $_ });
     my @wday-full-pairs  = (0..6).map({ @WDAY-FULL[$_]   => $_ });
     my @wday-abbr-pairs  = (0..6).map({ @WDAY-ABBR[$_]   => $_ });
+    my @wday-np-pairs    = (0..6).map({ @WDAY-NP[$_]     => $_ });
 
     while $fi < $fn {
         my Str $ch = $fmt.substr($fi, 1);
@@ -116,7 +120,9 @@ sub do-strptime(Str:D $str, Str:D $fmt --> Hash:D) is export {
             $si++;
             next;
         }
-        last if $fi >= $fn;
+        if $fi >= $fn {
+            fail-parse("dangling '%' at end of format");
+        }
         $ch = $fmt.substr($fi, 1);
         $fi++;
         given $ch {
@@ -133,11 +139,18 @@ sub do-strptime(Str:D $str, Str:D $fmt --> Hash:D) is export {
             }
             when 'm' { %cap<m>  = match-digits(1, 2, 'month').Int }
             when 'd' { %cap<d>  = match-digits(1, 2, 'day').Int }
+            when 'j' { %cap<j>  = match-digits(1, 3, 'day of year').Int }
             when 'B' { %cap<m>  = match-one-of(@month-full-pairs, 'month name').value }
             when 'b' { %cap<m>  = match-one-of(@month-abbr-pairs, 'abbreviated month').value }
             when 'N' { %cap<m>  = match-one-of(@month-np-pairs,   'Nepali month name').value }
             when 'A' { match-one-of(@wday-full-pairs, 'weekday name') }
             when 'a' { match-one-of(@wday-abbr-pairs, 'abbreviated weekday') }
+            when 'G' { match-one-of(@wday-np-pairs,   'Nepali weekday name') }
+            when 'w' {
+                my Int $w = match-digits(1, 1, 'weekday (0..6)').Int;
+                fail-parse("weekday $w out of range 0..6") unless 0 <= $w <= 6;
+                %cap<w> = $w;
+            }
             when 'H' { %cap<H>  = match-digits(1, 2, 'hour').Int }
             when 'I' { %cap<I>  = match-digits(1, 2, '12-hour').Int }
             when 'M' { %cap<M>  = match-digits(1, 2, 'minute').Int }
@@ -200,6 +213,28 @@ sub do-strptime(Str:D $str, Str:D $fmt --> Hash:D) is export {
     }
 
     %cap<Y> //= %cap<y> if %cap<y>:exists;
+
+    # Resolve %j (day-of-year 1..days-in-year) into month/day when %m/%d omitted
+    if %cap<j>:exists {
+        my Int $y = %cap<Y> // MINYEAR;
+        if $y < MINYEAR || $y > MAXYEAR {
+            X::NepaliDateTime::OutOfRange.new(
+                message => "BS year $y out of supported range {MINYEAR}..{MAXYEAR}"
+            ).throw;
+        }
+        my Int $diy = days-in-bs-year($y);
+        if %cap<j> < 1 || %cap<j> > $diy {
+            X::NepaliDateTime::InvalidDate.new(
+                message => "strptime: day-of-year %cap<j> out of range 1..$diy for BS year $y"
+            ).throw;
+        }
+        unless (%cap<m>:exists) && (%cap<d>:exists) {
+            my Int $ord = ymd-to-ordinal($y, 1, 1) + %cap<j> - 1;
+            my ($, $jm, $jd) = ordinal-to-ymd($ord);
+            %cap<m> //= $jm;
+            %cap<d> //= $jd;
+        }
+    }
 
     # Range-validate time fields even when called from Date.strptime
     if (%cap<H>:exists) && !(%cap<H> ~~ 0..23) {

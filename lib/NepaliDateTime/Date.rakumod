@@ -68,9 +68,11 @@ class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::D
     }
 
     method from-timestamp(Real:D $epoch --> NepaliDateTime::Date:D) {
-        if $epoch ~~ Num && ($epoch.isNaN || $epoch == Inf || $epoch == -Inf) {
+        if ($epoch ~~ Num && ($epoch.isNaN || $epoch == Inf || $epoch == -Inf))
+           || ($epoch ~~ Rational && $epoch.denominator == 0) {
+            my Str $desc = $epoch ~~ Rational ?? "{$epoch.numerator}/0" !! $epoch.Str;
             X::NepaliDateTime::InvalidArgument.new(
-                message => "from-timestamp: epoch must be finite, got $epoch"
+                message => "from-timestamp: epoch must be finite, got $desc"
             ).throw;
         }
         my Int $adj = $epoch.floor + NEPAL-UTC-OFFSET;
@@ -192,6 +194,11 @@ class NepaliDateTime::Date:ver<0.05>:auth<zef:sumanstats> does NepaliDateTime::D
 
     method fiscal-year-end(--> NepaliDateTime::Date:D) {
         my ($, $fy-e) = self.fiscal-year;
+        if $fy-e > MAXYEAR {
+            X::NepaliDateTime::OutOfRange.new(
+                message => "Fiscal year end BS $fy-e is outside supported range {MINYEAR}..{MAXYEAR}"
+            ).throw;
+        }
         self.new($fy-e, 3, %DAYS-IN-MONTH{$fy-e}[3])
     }
 

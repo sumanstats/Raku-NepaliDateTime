@@ -1,0 +1,106 @@
+use v6.d;
+use Test;
+use NepaliDateTime;
+
+plan 6;
+
+subtest 'Fiscal year boundary handling at MINYEAR (1975) and MAXYEAR (2100)', {
+    plan 6;
+
+    # BS 1975-01-01 is in FY 1974/1975 -> fiscal-year-start (1974-04-01) is OutOfRange
+    my $min = NepaliDateTime::Date.new(1975, 1, 1);
+    is-deeply $min.fiscal-year, (1974, 1975), '1975-01-01 fiscal-year is 1974/1975';
+    throws-like { $min.fiscal-year-start }, X::NepaliDateTime::OutOfRange,
+        '1975-01-01.fiscal-year-start throws OutOfRange';
+    is $min.fiscal-year-end.isoformat, '1975-03-32', '1975-01-01.fiscal-year-end is 1975-03-32';
+
+    # BS 2100-04-01 is in FY 2100/2101 -> fiscal-year-end (2101-03-..) is OutOfRange
+    my $max-fy = NepaliDateTime::Date.new(2100, 4, 1);
+    is-deeply $max-fy.fiscal-year, (2100, 2101), '2100-04-01 fiscal-year is 2100/2101';
+    is $max-fy.fiscal-year-start.isoformat, '2100-04-01', '2100-04-01.fiscal-year-start is 2100-04-01';
+    throws-like { $max-fy.fiscal-year-end }, X::NepaliDateTime::OutOfRange,
+        '2100-04-01.fiscal-year-end throws OutOfRange (not TypeCheck/Constructor error)';
+};
+
+subtest 'Strict ASCII ISO 8601 parsing in DateTime.from-isoformat', {
+    plan 7;
+
+    is NepaliDateTime::DateTime.from-isoformat('2081-03-15T14:30:00').isoformat,
+        '2081-03-15T14:30:00+05:45', 'T separator accepted';
+    is NepaliDateTime::DateTime.from-isoformat('2081-03-15 14:30:00').isoformat,
+        '2081-03-15T14:30:00+05:45', 'ASCII space separator accepted';
+
+    throws-like { NepaliDateTime::DateTime.from-isoformat("2081-03-15\n14:30:00") },
+        X::NepaliDateTime::ParseError, 'newline separator rejected';
+    throws-like { NepaliDateTime::DateTime.from-isoformat("2081-03-15\t14:30:00") },
+        X::NepaliDateTime::ParseError, 'tab separator rejected';
+    throws-like { NepaliDateTime::DateTime.from-isoformat("2081-03-15T14:30:00\n") },
+        X::NepaliDateTime::ParseError, 'trailing newline rejected';
+    throws-like { NepaliDateTime::DateTime.from-isoformat('२०८१-०३-१५T१४:३०:००') },
+        X::NepaliDateTime::ParseError, 'Devanagari digits rejected in ISO 8601';
+    throws-like { NepaliDateTime::DateTime.from-isoformat('2081-03-15T14:30:00+02:00') },
+        X::NepaliDateTime::ParseError, 'unsupported offset rejected in ISO 8601';
+};
+
+subtest 'Non-finite Rational (1/0, -1/0, 0/0) rejected as InvalidArgument', {
+    plan 7;
+
+    my $dt = NepaliDateTime::DateTime.new(2081, 3, 15, 12, 0, 0);
+    for (Rat.new(1, 0), Rat.new(-1, 0), Rat.new(0, 0)) -> $bad {
+        throws-like { NepaliDateTime::DateTime.from-timestamp($bad) },
+            X::NepaliDateTime::InvalidArgument, "DateTime.from-timestamp({$bad.raku}) throws InvalidArgument";
+    }
+    throws-like { NepaliDateTime::Date.from-timestamp(Rat.new(1, 0)) },
+        X::NepaliDateTime::InvalidArgument, 'Date.from-timestamp(1/0) throws InvalidArgument';
+    throws-like { $dt.add-seconds(Rat.new(1, 0)) },
+        X::NepaliDateTime::InvalidArgument, 'add-seconds(1/0) throws InvalidArgument';
+    throws-like { $dt.add-minutes(Rat.new(0, 0)) },
+        X::NepaliDateTime::InvalidArgument, 'add-minutes(0/0) throws InvalidArgument';
+    throws-like { $dt.add-hours(Rat.new(-1, 0)) },
+        X::NepaliDateTime::InvalidArgument, 'add-hours(-1/0) throws InvalidArgument';
+};
+
+subtest 'Trailing bare % handling in strftime and strptime', {
+    plan 3;
+
+    my $d = NepaliDateTime::Date.new(2081, 3, 15);
+    is $d.strftime('%Y-%m-%d%'), '2081-03-15%', 'strftime preserves trailing literal %';
+    throws-like { NepaliDateTime::Date.strptime('2081-03-15', '%Y-%m-%d%') },
+        X::NepaliDateTime::ParseError, 'strptime rejects dangling trailing %';
+    throws-like { NepaliDateTime::DateTime.strptime('2081-03-15 12:00:00', '%Y-%m-%d %H:%M:%S%') },
+        X::NepaliDateTime::ParseError, 'DateTime.strptime rejects dangling trailing %';
+};
+
+subtest 'strptime support for %j (day-of-year), %w (numeric weekday), and %G (Devanagari weekday)', {
+    plan 8;
+
+    is NepaliDateTime::Date.strptime('2081-078', '%Y-%j').isoformat, '2081-03-15',
+        '%Y-%j resolves day-of-year 78 to 2081-03-15';
+    is NepaliDateTime::Date.strptime('2081-001', '%Y-%j').isoformat, '2081-01-01',
+        '%Y-%j day 1 -> Baishakh 1';
+    is NepaliDateTime::Date.strptime('2081-366', '%Y-%j').isoformat, '2081-12-31',
+        '%Y-%j day 366 -> Chaitra 31 (366-day BS year 2081)';
+    throws-like { NepaliDateTime::Date.strptime('2081-367', '%Y-%j') },
+        X::NepaliDateTime::InvalidDate, '%Y-%j day 367 rejected for 366-day BS year 2081';
+    is NepaliDateTime::DateTime.strptime('2081-078T14:30:00Z', '%Y-%jT%H:%M:%S%z').isoformat,
+        '2081-03-15T14:30:00+00:00', 'DateTime.strptime supports %j with time and %z';
+
+    is NepaliDateTime::Date.strptime('2081-03-15 6', '%Y-%m-%d %w').isoformat, '2081-03-15',
+        '%w parses numeric weekday 0..6';
+    throws-like { NepaliDateTime::Date.strptime('2081-03-15 7', '%Y-%m-%d %w') },
+        X::NepaliDateTime::ParseError, '%w rejects weekday 7';
+    is NepaliDateTime::Date.strptime('2081-03-15 शनिबार', '%Y-%m-%d %G').isoformat, '2081-03-15',
+        '%G parses Devanagari weekday name';
+};
+
+subtest '364-day BS year 2096 calendar integrity', {
+    plan 4;
+
+    my $d1   = NepaliDateTime::Date.new(2096, 1, 1);
+    my $last = $d1.year-end;
+    is $d1.days-in-year, 364, 'BS 2096 has 364 days';
+    is $last.day-of-year, 364, 'BS 2096 year-end day-of-year is 364';
+    is ($last + 1).isoformat, '2097-01-01', 'BS 2096 year-end + 1 == 2097-01-01';
+    throws-like { NepaliDateTime::Date.strptime('2096-365', '%Y-%j') },
+        X::NepaliDateTime::InvalidDate, 'BS 2096 rejects day-of-year 365';
+};

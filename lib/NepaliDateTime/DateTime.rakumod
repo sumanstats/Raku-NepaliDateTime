@@ -30,9 +30,11 @@ sub _validate-tz($tz --> Str:D) {
 }
 
 sub _check-finite(Real:D $v, Str:D $who) {
-    if $v ~~ Num && ($v.isNaN || $v == Inf || $v == -Inf) {
+    if ($v ~~ Num && ($v.isNaN || $v == Inf || $v == -Inf))
+       || ($v ~~ Rational && $v.denominator == 0) {
+        my Str $desc = $v ~~ Rational ?? "{$v.numerator}/0" !! $v.Str;
         X::NepaliDateTime::InvalidArgument.new(
-            message => "$who requires a finite number, got $v"
+            message => "$who requires a finite number, got $desc"
         ).throw;
     }
 }
@@ -77,7 +79,7 @@ class NepaliDateTime::DateTime:ver<0.05>:auth<zef:sumanstats> does NepaliDateTim
     }
 
     method from-isoformat(Str:D $iso --> NepaliDateTime::DateTime:D) {
-        if $iso ~~ /^ (\d ** 4) '-' (\d ** 2) '-' (\d ** 2) <[T\s]> (\d ** 2) ':' (\d ** 2) ':' (\d ** 2) [ '.' (\d ** 1..6) ]? ( 'Z' | '+00:00' | '+0000' | '+05:45' | '+0545' )? $/ {
+        if $iso ~~ /^ (<[0..9]> ** 4) '-' (<[0..9]> ** 2) '-' (<[0..9]> ** 2) <[T\ ]> (<[0..9]> ** 2) ':' (<[0..9]> ** 2) ':' (<[0..9]> ** 2) [ '.' (<[0..9]> ** 1..6) ]? ( 'Z' | '+00:00' | '+0000' | '+05:45' | '+0545' )? $/ {
             my Int $y  = +$0;
             my Int $mo = +$1;
             my Int $d  = +$2;

@@ -103,7 +103,7 @@ say $d.month-name-abbr;        # Asa
 say $d.month-name-np;          # असार
 
 say $d.days-in-month;          # 31
-say $d.days-in-year;           # 365
+say $d.days-in-year;           # 366
 say $d.day-of-year;            # 78
 say $d.week-of-year;           # 11
 say $d.quarter;                # 1 (Baishakh–Asar = Q1)
